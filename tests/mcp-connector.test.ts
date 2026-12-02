@@ -146,12 +146,13 @@ beforeEach(async () => {
     },
     incomingInventory: {
       'LA Office': {
-        'MBC16-BK': { inboundAir: 200, inboundSea: 0, airTransfers: [{ transferId: 'T0042', quantity: 200, note: null, createdAt: '', expectedArrivalAt: '2026-11-25' }], seaTransfers: [] },
+        // A stale copy: the connector must use the transfer log (T0042: 200), not this.
+        'MBC16-BK': { inboundAir: 999, inboundSea: 0, airTransfers: [{ transferId: 'T0001', quantity: 999, note: null, createdAt: '', expectedArrivalAt: null }], seaTransfers: [] },
       },
     },
   };
   data.transfers = [
-    { id: 'T0042', origin: 'China', destination: 'LA Office', transferType: 'Air Express', items: [{ sku: 'MBC16-BK', quantity: 200 }], notes: '', status: 'in_transit', createdBy: 'Alex', createdByEmail: '', createdAt: '2026-11-15T00:00:00Z', updatedAt: '' },
+    { id: 'T0042', origin: 'China', destination: 'LA Office', transferType: 'Air Express', items: [{ sku: 'MBC16-BK', quantity: 200 }], notes: '', eta: '2026-11-25', status: 'in_transit', createdBy: 'Alex', createdByEmail: '', createdAt: '2026-11-15T00:00:00Z', updatedAt: '' },
     { id: 'T0041', origin: 'DTLA WH', destination: 'LA Office', transferType: 'Immediate', items: [{ sku: 'OLD-1', quantity: 1 }], notes: '', status: 'delivered', createdBy: 'Alex', createdByEmail: '', createdAt: '2026-11-10T00:00:00Z', updatedAt: '' },
   ];
   data.orders = [

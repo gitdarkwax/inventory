@@ -10,6 +10,7 @@ import { ShopifyQLService, ForecastingData as ForecastingItem } from '@/lib/shop
 // Note: Shopify transfer data is no longer fetched here
 // Incoming quantities are now tracked locally from transfers created in our app
 import { InventoryCacheService, LowStockAlertCache } from '@/lib/inventory-cache';
+import { loadIncomingInventory } from '@/lib/incoming';
 import { SlackService, sendSlackNotification } from '@/lib/slack';
 import { PhaseOutService } from '@/lib/phase-out-skus';
 import {
@@ -720,8 +721,8 @@ export async function checkLowStockAlerts(
       return;
     }
 
-    // Get incoming inventory for air shipments
-    const incomingInventory = await cache.getIncomingInventory();
+    // Get incoming inventory for air shipments (worked out from the transfer log)
+    const incomingInventory = await loadIncomingInventory();
     
     // Build burn rate map from forecasting data (use 21-day average)
     const burnRateMap = new Map<string, number>();

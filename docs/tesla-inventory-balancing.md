@@ -201,8 +201,9 @@ Transferring 500 units of `Q2T15` from China WH → LA Office via Sea:
 
 1. Both sibling variants' China WH inventory is adjusted by `−500` via
    `inventoryAdjustQuantities`
-2. 500 "incoming" units are added to our app's local tracking file
-   (destination LA Office). This is not stored in Shopify.
+2. The transfer is saved as in transit, so 500 units show as incoming at
+   LA Office. Incoming is worked out from the transfer log
+   ([`lib/incoming.ts`](../lib/incoming.ts)); it is not stored in Shopify.
 
 ### 5c. Transfer — mark in transit (Immediate)
 
@@ -217,7 +218,8 @@ For 500 units of `Q2T15` from China WH → LA Office (immediate):
 The Air/Sea counterpart to 5c. When the shipment physically arrives:
 
 1. Both sibling variants at the destination are adjusted by `+received_qty`
-2. The app's local incoming cache is decremented
+2. The received quantity is saved on the transfer, which takes it off
+   incoming
 
 ### 5e. PO delivery
 
