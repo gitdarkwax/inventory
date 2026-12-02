@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import { InventoryCacheService, type CachedInventoryData } from '@/lib/inventory-cache';
 import { TransfersService } from '@/lib/transfers';
+import { buildIncomingFromTransfers } from '@/lib/incoming';
 import { ProductionOrdersService } from '@/lib/production-orders';
 import { HiddenSkusService } from '@/lib/hidden-skus';
 import { PhaseOutService } from '@/lib/phase-out-skus';
@@ -66,13 +67,20 @@ export function requireAllowedUser(ctx: Pick<ServerContext, 'http'>): ConnectorU
 // Every Drive read goes through cachedLoad (kept ~60 s, shared between
 // simultaneous calls) so a burst of tool calls doesn't eat the Drive quota
 // the dashboard also uses.
-async function loadCacheOrThrow(): Promise<CachedInventoryData> {
+const loadTransfers = () => cachedLoad('transfers', () => TransfersService.loadTransfers());
+
+async function loadSnapshotOrThrow(): Promise<CachedInventoryData> {
   const cache = await cachedLoad('inventory-cache', () => new InventoryCacheService().loadCache());
   if (!cache) throw new Error('No inventory snapshot is available yet. Someone needs to press Refresh in the app.');
   return cache;
 }
 
-const loadTransfers = () => cachedLoad('transfers', () => TransfersService.loadTransfers());
+// Snapshot plus incoming. Incoming comes from the transfer log
+// (lib/incoming.ts), not the copy older versions kept in the cache file.
+async function loadCacheOrThrow(): Promise<CachedInventoryData> {
+  const [cache, { transfers }] = await Promise.all([loadSnapshotOrThrow(), loadTransfers()]);
+  return { ...cache, incomingInventory: buildIncomingFromTransfers(transfers) };
+}
 const loadOrders = () => cachedLoad('production-orders', () => ProductionOrdersService.loadOrders());
 const loadPending = () =>
   cachedLoad('production-orders-pending', () => ProductionOrdersService.getPendingQuantitiesBySku());
@@ -322,7 +330,7 @@ export function registerInventoryTools(server: McpServer) {
         args: { vendor: string; items: { sku: string; quantity: number }[]; eta?: string; notes?: string; confirmed: boolean },
         user,
       ) => {
-        const cache = await loadCacheOrThrow();
+        const cache = await loadSnapshotOrThrow();
         // Fresh read, not the 60 s cache: the duplicate check must see an order created a moment ago.
         const { orders } = await ProductionOrdersService.loadOrders();
         const plan = planCreateOrder(args, {

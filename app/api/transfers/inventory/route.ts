@@ -13,7 +13,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiActor } from '@/lib/api-actor';
 import { validateMovedItems } from '@/lib/request-validation';
-import { InventoryCacheService, IncomingInventoryCache } from '@/lib/inventory-cache';
+import { InventoryCacheService } from '@/lib/inventory-cache';
+import { buildIncomingFromTransfers } from '@/lib/incoming';
 import { TransfersService } from '@/lib/transfers';
 import { checkRestockRequest } from '@/lib/transfer-restock';
 import { describeShortfalls, fetchLiveOnHand, findShortfalls } from '@/lib/live-stock';
@@ -37,6 +38,7 @@ interface MarkInTransitRequest {
   destination: string;
   shipmentType: ShipmentType;
   items: TransferItem[];
+  // Still sent by the dashboard; incoming now takes these from the transfer itself.
   note?: string | null;
   expectedArrivalAt?: string | null;
 }
@@ -45,7 +47,7 @@ interface LogDeliveryRequest {
   action: 'log_delivery';
   transferId: string;
   destination: string;
-  shipmentType: ShipmentType; // Needed to know which incoming column to subtract from
+  shipmentType: ShipmentType;
   items: { sku: string; quantity: number }[]; // quantity being delivered
 }
 
@@ -445,20 +447,8 @@ export async function POST(request: NextRequest) {
           console.log(`⏭️ Skipped ${destination} destination Shopify update (external/3PL)`);
         }
 
-        // Step 3 (Air/Sea only): Add to incoming cache in our app
-        if (!isImmediate && (shipmentType === 'Air Express' || shipmentType === 'Air Slow' || shipmentType === 'Sea')) {
-          const { note, expectedArrivalAt } = body as MarkInTransitRequest;
-          await cacheService.addToIncoming(
-            destination,
-            shipmentType,
-            items,
-            transferId,
-            new Date().toISOString(),
-            note,
-            expectedArrivalAt
-          );
-          console.log(`✅ Added to incoming cache: ${items.length} SKUs for ${destination}${expectedArrivalAt ? ` (ETA: ${expectedArrivalAt})` : ''}`);
-        }
+        // Air/Sea: the units show as incoming once the dashboard saves the
+        // transfer as in transit (incoming is worked out from the transfer log).
 
         console.log(`✅ Transfer ${transferId} Shopify adjustment complete`);
       } catch (error) {
@@ -548,16 +538,8 @@ export async function POST(request: NextRequest) {
           console.log(`✅ Added to ${destination} On Hand: ${availableAdjustments.length} SKUs`);
         }
 
-        // Step 2: Subtract from incoming cache in our app (Air/Sea only)
-        if (shipmentType === 'Air Express' || shipmentType === 'Air Slow' || shipmentType === 'Sea') {
-          await cacheService.subtractFromIncoming(
-            destination,
-            shipmentType,
-            items,
-            transferId
-          );
-          console.log(`✅ Subtracted from incoming cache: ${items.length} SKUs for ${destination}`);
-        }
+        // Incoming drops once the dashboard saves the received quantities on
+        // the transfer (incoming is worked out from the transfer log).
 
         console.log(`✅ Delivery logged for transfer ${transferId}`);
       } catch (error) {
@@ -671,73 +653,19 @@ export async function POST(request: NextRequest) {
       });
 
     } else if (body.action === 'rebuild_incoming') {
-      // Rebuild incoming cache from all in_transit and partial transfers
-      console.log(`📦 Rebuilding incoming inventory cache from all transfers`);
-      
+      // Incoming is worked out from the transfer log on every read
+      // (lib/incoming.ts), so there is nothing stored to rebuild. Kept so the
+      // dashboard's call after a transfer edit or cancel still succeeds.
       try {
         const transfersCache = await TransfersService.loadTransfers();
         const activeTransfers = transfersCache.transfers.filter(
           t => t.status === 'in_transit' || t.status === 'partial'
         );
-        
-        // Build new incoming inventory from scratch
-        const newIncoming: IncomingInventoryCache = {};
-        
-        for (const transfer of activeTransfers) {
-          if (transfer.isNonSku) continue;
-          // Skip Immediate transfers (they don't contribute to incoming)
-          if (transfer.transferType === 'Immediate') continue;
-          
-          const destination = transfer.destination;
-          const isAir = transfer.transferType === 'Air Express' || transfer.transferType === 'Air Slow';
-          const isSea = transfer.transferType === 'Sea';
-          
-          if (!isAir && !isSea) continue;
-          
-          if (!newIncoming[destination]) {
-            newIncoming[destination] = {};
-          }
-          
-          for (const item of transfer.items) {
-            // Calculate remaining quantity (total minus already received)
-            const remainingQty = item.quantity - (item.receivedQuantity || 0);
-            if (remainingQty <= 0) continue;
-            
-            if (!newIncoming[destination][item.sku]) {
-              newIncoming[destination][item.sku] = {
-                inboundAir: 0,
-                inboundSea: 0,
-                airTransfers: [],
-                seaTransfers: [],
-              };
-            }
-            
-            const transferDetail = {
-              transferId: transfer.id,
-              quantity: remainingQty,
-              createdAt: transfer.createdAt,
-              note: transfer.notes || null,
-              expectedArrivalAt: transfer.eta || null,
-            };
-            
-            if (isAir) {
-              newIncoming[destination][item.sku].inboundAir += remainingQty;
-              newIncoming[destination][item.sku].airTransfers.push(transferDetail);
-            } else if (isSea) {
-              newIncoming[destination][item.sku].inboundSea += remainingQty;
-              newIncoming[destination][item.sku].seaTransfers.push(transferDetail);
-            }
-          }
-        }
-        
-        // Save the rebuilt cache
-        await cacheService.setIncomingInventory(newIncoming);
-        
-        const totalSkus = Object.values(newIncoming).reduce(
+        const incoming = buildIncomingFromTransfers(transfersCache.transfers);
+        const totalSkus = Object.values(incoming).reduce(
           (sum, dest) => sum + Object.keys(dest).length, 0
         );
-        console.log(`✅ Incoming cache rebuilt: ${activeTransfers.length} active transfers, ${totalSkus} SKUs`);
-        
+
         return NextResponse.json({
           success: true,
           action: 'rebuild_incoming',
@@ -745,7 +673,7 @@ export async function POST(request: NextRequest) {
           skusTracked: totalSkus,
         });
       } catch (error) {
-        console.error('❌ Failed to rebuild incoming cache:', error);
+        console.error('❌ Failed to read transfers for incoming:', error);
         return NextResponse.json({ 
           error: 'Failed to rebuild incoming cache', 
           details: error instanceof Error ? error.message : 'Unknown error',

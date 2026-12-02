@@ -224,7 +224,8 @@ describe('mark_in_transit checks live Shopify stock first', () => {
     expect((writes[0].variables.input as { changes: unknown[] }).changes).toEqual([
       { inventoryItemId: `gid://shopify/InventoryItem/${ECFLD}`, locationId: `gid://shopify/Location/${CHINA}`, delta: -350 },
     ]);
-    expect(addToIncomingMock).toHaveBeenCalledTimes(1);
+    // Incoming is worked out from the transfer log now; nothing is written here.
+    expect(addToIncomingMock).not.toHaveBeenCalled();
   });
 
   it('changes nothing if Shopify stock cannot be read', async () => {

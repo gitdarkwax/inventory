@@ -6,10 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiActor } from '@/lib/api-actor';
 import { TransfersService, CarrierType, TransferType } from '@/lib/transfers';
-import { InventoryCacheService } from '@/lib/inventory-cache';
 import { SlackService, sendSlackNotification } from '@/lib/slack';
-
-// Note: InventoryCacheService is used for updating incoming inventory when transfers are cancelled
 
 export const dynamic = 'force-dynamic';
 
@@ -283,25 +280,10 @@ export async function PATCH(request: NextRequest) {
       }, 'SLACK_CHANNEL_INCOMING');
     }
 
-    // Handle transfer cancellation - update incoming inventory cache and notify
+    // Handle transfer cancellation - notify. Incoming is worked out from the
+    // transfer log (lib/incoming.ts), so a cancelled transfer drops out of it
+    // as soon as this save lands.
     if (status === 'cancelled' && previousStatus !== 'cancelled') {
-      // Remove from incoming inventory cache if it was in transit (Air/Sea)
-      if (!updatedTransfer.isNonSku && (previousStatus === 'in_transit' || previousStatus === 'partial')) {
-        const shipType = updatedTransfer.transferType;
-        if (shipType === 'Air Express' || shipType === 'Air Slow' || shipType === 'Sea') {
-          try {
-            const cacheService = new InventoryCacheService();
-            await cacheService.removeTransferFromIncoming(
-              updatedTransfer.destination,
-              updatedTransfer.id
-            );
-            console.log(`✅ Removed cancelled transfer ${updatedTransfer.id} from incoming cache`);
-          } catch (err) {
-            console.error('Failed to remove cancelled transfer from incoming cache:', err);
-          }
-        }
-      }
-
       // Send Slack notification (skip for draft transfers - no need to notify)
       if (previousStatus !== 'draft') {
         sendSlackNotification(async () => {
@@ -364,18 +346,7 @@ export async function DELETE(request: NextRequest) {
       });
     }
 
-    // Remove deleted transfers from incoming inventory cache if they were in transit or partial
-    const cacheService = new InventoryCacheService();
-    for (const t of removed) {
-      if (!t.isNonSku && (t.status === 'in_transit' || t.status === 'partial')) {
-        try {
-          await cacheService.removeTransferFromIncoming(t.destination, t.id);
-        } catch (err) {
-          console.error(`Failed to remove transfer ${t.id} from incoming cache:`, err);
-        }
-      }
-    }
-
+    // Incoming is worked out from the transfer log, so deleted transfers drop out of it on save.
     cache.transfers = kept;
     cache.lastUpdated = new Date().toISOString();
     await TransfersService.saveTransfers(cache);
