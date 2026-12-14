@@ -20,7 +20,7 @@ describe('ProductionBot key (inventory)', () => {
     expect(isBotKey('pbot_short', { PRODUCTIONBOT_MCP_KEY: 'pbot_short' })).toBe(false);
   });
   it('never lists the write tool', () => {
-    expect(BOT_READ_TOOLS.size).toBe(9);
+    expect(BOT_READ_TOOLS.size).toBe(11);
     expect(BOT_READ_TOOLS.has('create_production_order')).toBe(false);
   });
 });

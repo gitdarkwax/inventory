@@ -14,7 +14,7 @@ export const BOT_KEY_PREFIX = 'pbot_';
 export const BOT_EMAIL = 'productionbot@1lss.com';
 export const BOT_READ_TOOLS = new Set([
   'find_skus', 'get_sku_stock', 'get_sku_notes', 'low_stock', 'get_incoming', 'list_transfers', 'get_transfer',
-  'list_production_orders', 'get_production_order',
+  'list_production_orders', 'get_production_order', 'shopify_lookup', 'sku_catalog',
 ]);
 
 const sha = (s: string) => createHash('sha256').update(s).digest();

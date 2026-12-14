@@ -447,8 +447,8 @@ export async function fetchInventoryData() {
   const locations = await shopify.fetchLocations();
   const activeLocations = locations.filter(l => l.active);
   
-  // Fetch all products with variants
-  const products = await shopify.fetchProducts();
+  // Fetch all products with variants (unlisted ones too: they are sold, e.g. the Duo temporary case)
+  const products = await shopify.fetchProducts(250, { includeUnlisted: true });
   
   // Build a map of inventory_item_id -> variant info
   // Only include products with the "inventoried" tag

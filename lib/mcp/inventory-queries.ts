@@ -331,3 +331,11 @@ export function getProductionOrder(orders: ProductionOrder[], idOrPoNumber: stri
     recentActivity: (o.activityLog ?? []).slice(-10),
   };
 }
+
+/** Every SKU in the snapshot with its product and variant names, for building a name list. */
+export function skuCatalog(cache: CachedInventoryData) {
+  const rows = cache.inventory.inventory
+    .map((item) => ({ sku: item.sku, product: item.productTitle, variant: item.variantTitle }))
+    .sort((a, b) => a.sku.localeCompare(b.sku));
+  return { count: rows.length, results: rows, freshness: cacheFreshness(cache) };
+}

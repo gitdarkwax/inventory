@@ -25,6 +25,7 @@ import { BOT_READ_TOOLS } from './bot-key';
 import { cachedLoad, connectorRateLimiter } from './limits';
 import { SlackService, sendSlackNotification } from '@/lib/slack';
 import { planCreateOrder } from './create-order';
+import { shopifyLookup } from './shopify-lookup';
 import {
   getProductionOrder,
   getTransfer,
@@ -33,6 +34,7 @@ import {
   listTransfers,
   lowStock,
   searchSkus,
+  skuCatalog,
   skuStock,
   type SkuFlags,
 } from './inventory-queries';
@@ -159,6 +161,33 @@ export function registerInventoryTools(server: McpServer) {
       const [cache, flags] = await Promise.all([loadCacheOrThrow(), loadFlags()]);
       return json({ ...searchSkus(cache, query, flags, limit ?? 25), warning: flags.warning });
     }),
+  );
+
+  server.registerTool(
+    'shopify_lookup',
+    {
+      title: 'Look up a product in Shopify (live)',
+      description:
+        'Live Shopify look-up by SKU or product name, for products the hourly snapshot does not have ' +
+        '(no "inventoried" tag, unlisted, draft, or just added). Returns SKU, product, status and, per location, ' +
+        'on hand, committed (units on open orders), available and incoming. Products and stock only; no orders or customers.',
+      inputSchema: z.object({
+        query: z.string().min(2).describe('A SKU (e.g. "TMPFLD-CL") or one to four words from the product name'),
+      }),
+      annotations: READ_ONLY,
+    },
+    tool('shopify_lookup', async ({ query }: { query: string }) => json(await shopifyLookup(query))),
+  );
+
+  server.registerTool(
+    'sku_catalog',
+    {
+      title: 'All SKUs with names',
+      description: 'Every SKU in the inventory snapshot with its product and variant name. Use it to match a nickname to a SKU.',
+      inputSchema: z.object({}),
+      annotations: READ_ONLY,
+    },
+    tool('sku_catalog', async () => json(skuCatalog(await loadSnapshotOrThrow()))),
   );
 
   server.registerTool(

@@ -3,6 +3,12 @@
  * Clean, simple interface for fetching inventory data
  */
 
+/** Active and unlisted products are sold; archived and draft ones are not. */
+export function isSellableStatus(status: string | undefined): boolean {
+  const s = (status ?? '').toLowerCase();
+  return s !== 'archived' && s !== 'draft';
+}
+
 export interface ShopifyProduct {
   id: string;
   title: string;
@@ -66,7 +72,7 @@ export class ShopifyClient {
   /**
    * Fetch all products with their variants
    */
-  async fetchProducts(limit: number = 250): Promise<ShopifyProduct[]> {
+  async fetchProducts(limit: number = 250, options: { includeUnlisted?: boolean } = {}): Promise<ShopifyProduct[]> {
     const products: ShopifyProduct[] = [];
     let url: string | null = null;
 
@@ -74,7 +80,10 @@ export class ShopifyClient {
       const urlObj = new URL(url || `${this.baseUrl}/products.json`);
       if (!url) {
         urlObj.searchParams.set('limit', limit.toString());
-        urlObj.searchParams.set('status', 'active');
+        // Unlisted products (sold, but hidden from the storefront, e.g. the Duo temporary case TMPFLD-CL) are not
+        // "active", so asking for active only drops them. With includeUnlisted we ask for everything and drop
+        // archived and draft products below.
+        if (!options.includeUnlisted) urlObj.searchParams.set('status', 'active');
       }
 
       console.log(`📡 Fetching products from: ${urlObj.toString()}`);
@@ -91,7 +100,8 @@ export class ShopifyClient {
       }
 
       const data = await response.json();
-      products.push(...(data.products || []));
+      const page: ShopifyProduct[] = data.products || [];
+      products.push(...(options.includeUnlisted ? page.filter((p) => isSellableStatus(p.status)) : page));
 
       // Check for pagination
       const linkHeader = response.headers.get('Link');
