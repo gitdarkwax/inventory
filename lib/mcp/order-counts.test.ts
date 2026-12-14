@@ -41,10 +41,10 @@ describe('countOrders', () => {
   it('splits the orders by status', async () => {
     const c = (count: number) => ({ count, precision: 'EXACT' });
     const fake = (async () => new Response(JSON.stringify({ data: {
-      placed: c(5665), cancelled: c(563), unshipped: c(4455), partly_shipped: c(23), shipped: c(604),
+      placed: c(5665), cancelled: c(563), unshipped: c(4455), partly_shipped: c(23), shipped: c(604), on_hold: c(20),
     } }))) as unknown as typeof fetch;
     const r = await countOrders({ sku: 'ECFLD-BK', ordered_from: '2026-11-14 10:19:40', ordered_before: '2026-12-01 08:48' }, fake, env);
-    expect(r.orders).toEqual({ placed: 5665, cancelled: 563, not_cancelled: 5102, not_yet_shipped: 4455, partly_shipped: 23, shipped: 604, other: 20 });
+    expect(r.orders).toEqual({ placed: 5665, cancelled: 563, not_cancelled: 5102, not_yet_shipped: 4455, partly_shipped: 23, shipped: 604, on_hold: 20, other: 0 });
     expect(r.exact).toBe(true);
     expect(r.window.from).toEqual({ utc: '2026-11-14T18:19:40Z', pacific: 'Nov 14, 2026, 10:19:40 AM PT' });
   });

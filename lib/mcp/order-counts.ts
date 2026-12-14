@@ -48,7 +48,7 @@ export function toPacific(utcIso: string): string {
 
 const SKU_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
 
-export const COUNT_BUCKETS = ['placed', 'cancelled', 'unshipped', 'partly_shipped', 'shipped'] as const;
+export const COUNT_BUCKETS = ['placed', 'cancelled', 'unshipped', 'partly_shipped', 'shipped', 'on_hold'] as const;
 
 /** The Shopify search strings for each count. Only a checked SKU and two UTC times go into them. */
 export function buildCountQueries(sku: string, fromUtc: string | null, beforeUtc: string | null): Record<(typeof COUNT_BUCKETS)[number], string> {
@@ -63,6 +63,7 @@ export function buildCountQueries(sku: string, fromUtc: string | null, beforeUtc
     unshipped: `${b} -status:cancelled fulfillment_status:unshipped`,
     partly_shipped: `${b} -status:cancelled fulfillment_status:partial`,
     shipped: `${b} -status:cancelled fulfillment_status:shipped`,
+    on_hold: `${b} -status:cancelled fulfillment_status:on_hold`,
   };
 }
 
@@ -108,6 +109,7 @@ export async function countOrders(
   const unshipped = n('unshipped');
   const partly = n('partly_shipped');
   const shipped = n('shipped');
+  const onHold = n('on_hold');
   return {
     source: 'Shopify, live (order counts only)',
     sku: args.sku.toUpperCase(),
@@ -123,12 +125,13 @@ export async function countOrders(
       not_yet_shipped: unshipped,
       partly_shipped: partly,
       shipped,
-      other: Math.max(0, placed - cancelled - unshipped - partly - shipped),
+      on_hold: onHold,
+      other: placed - cancelled - unshipped - partly - shipped - onHold,
     },
     exact,
     note:
       'Counts are orders that contain this SKU, not units. Fulfillment status is for the whole order: "partly_shipped" means ' +
-      'some items on it shipped, which may or may not include this SKU. "other" is mostly orders on hold or restocked. ' +
+      'some items on it shipped, which may or may not include this SKU. "on_hold" orders are held from fulfillment and not shipped; "other" should be 0. ' +
       'Shopify only lets the app read the last 60 days of orders unless it has read_all_orders.',
   };
 }
