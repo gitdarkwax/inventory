@@ -23,6 +23,7 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
 import type { AuthInfo } from '@modelcontextprotocol/server';
 import { getUserRole } from '@/lib/auth';
+import { BOT_EMAIL, BOT_KEY_PREFIX, isBotKey } from './bot-key';
 
 export const DEFAULT_RESOURCE_URL = 'https://inventory.magbak.ai/api/mcp';
 
@@ -33,6 +34,8 @@ export type ConnectorUser = {
   email: string | null;
   name: string;
   role: ConnectorRole;
+  /** True for ProductionBot (Slack), which signs in with its key: read-only, read tools only. */
+  agent?: boolean;
 };
 
 export function getAuthkitIssuer(): string | null {
@@ -162,6 +165,14 @@ export async function verifyConnectorToken(
   bearerToken?: string,
 ): Promise<AuthInfo | undefined> {
   if (!bearerToken) return undefined;
+  if (bearerToken.startsWith(BOT_KEY_PREFIX)) {
+    if (!isBotKey(bearerToken)) {
+      console.warn('[mcp] ProductionBot key rejected');
+      return undefined;
+    }
+    const bot: ConnectorUser = { userId: 'productionbot', email: BOT_EMAIL, name: 'ProductionBot', role: 'readonly', agent: true };
+    return { token: bearerToken, clientId: 'productionbot', scopes: [], resource: new URL(getResourceUrl()), extra: { user: bot } };
+  }
   const issuer = getAuthkitIssuer();
   if (!issuer) {
     console.error('[mcp] WORKOS_AUTHKIT_DOMAIN is not set; rejecting connector request');

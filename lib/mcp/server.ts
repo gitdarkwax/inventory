@@ -21,6 +21,7 @@ import { HiddenSkusService } from '@/lib/hidden-skus';
 import { PhaseOutService } from '@/lib/phase-out-skus';
 import { SkuCommentsService } from '@/lib/sku-comments';
 import { connectorUserFrom, type ConnectorUser } from './auth';
+import { BOT_READ_TOOLS } from './bot-key';
 import { cachedLoad, connectorRateLimiter } from './limits';
 import { SlackService, sendSlackNotification } from '@/lib/slack';
 import { planCreateOrder } from './create-order';
@@ -112,6 +113,9 @@ function tool<A>(name: string, body: (args: A, user: ConnectorUser) => Promise<T
     let user: ConnectorUser;
     try {
       user = requireAllowedUser(ctx);
+      if (user.agent && !BOT_READ_TOOLS.has(name)) {
+        throw new AccessDenied('ProductionBot can only look things up; this tool is not available to it.');
+      }
     } catch (error) {
       console.warn(`[mcp] ${name} refused: ${(error as Error).message}`);
       return fail((error as Error).message);
@@ -124,7 +128,7 @@ function tool<A>(name: string, body: (args: A, user: ConnectorUser) => Promise<T
           `Please wait about ${slot.retryAfterSeconds} seconds and ask again.`,
       );
     }
-    console.log(`[mcp] ${name} by ${user.email} (${user.role}) via Claude`, JSON.stringify(args));
+    console.log(`[mcp] ${name} by ${user.email} (${user.role}) via ${user.agent ? 'ProductionBot' : 'Claude'}`, JSON.stringify(args));
     try {
       return await body(args, user);
     } catch (error) {
