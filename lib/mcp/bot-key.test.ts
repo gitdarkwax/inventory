@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/auth', () => ({ getUserRole: () => null }));
+
 import { BOT_READ_TOOLS, isBotKey } from './bot-key';
 import { verifyConnectorToken } from './auth';
 
