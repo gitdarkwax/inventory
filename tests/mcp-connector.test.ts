@@ -247,7 +247,7 @@ describe('tools', () => {
     expect(response.status).toBe(200);
     const tools = (body?.result?.tools ?? []) as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
     expect(tools.map((x) => x.name).sort()).toEqual([
-      'create_production_order', 'find_skus', 'get_incoming', 'get_production_order', 'get_sku_notes',
+      'count_orders', 'create_production_order', 'find_skus', 'get_incoming', 'get_production_order', 'get_sku_notes',
       'get_sku_stock', 'get_transfer', 'list_production_orders', 'list_transfers', 'low_stock', 'shopify_lookup',
       'sku_catalog',
     ]);

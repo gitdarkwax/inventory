@@ -26,6 +26,7 @@ import { cachedLoad, connectorRateLimiter } from './limits';
 import { SlackService, sendSlackNotification } from '@/lib/slack';
 import { planCreateOrder } from './create-order';
 import { shopifyLookup } from './shopify-lookup';
+import { countOrders } from './order-counts';
 import {
   getProductionOrder,
   getTransfer,
@@ -177,6 +178,25 @@ export function registerInventoryTools(server: McpServer) {
       annotations: READ_ONLY,
     },
     tool('shopify_lookup', async ({ query }: { query: string }) => json(await shopifyLookup(query))),
+  );
+
+  server.registerTool(
+    'count_orders',
+    {
+      title: 'Count orders for a SKU by order date (Shopify, live)',
+      description:
+        'How many orders containing one SKU were placed in an order-date window, split into not yet shipped, partly shipped, ' +
+        'shipped and cancelled. Use it to size a ship-by batch: give the times the batch opened and closed (for example from ' +
+        'the #notice-board posts), in Pacific time. Edited orders count on their original order date. Counts only; never ' +
+        'order numbers, customers or addresses.',
+      inputSchema: z.object({
+        sku: z.string().min(2).max(40).describe('One SKU, e.g. "ECFLD-BK"'),
+        ordered_from: z.string().optional().describe('Start, inclusive: "YYYY-MM-DD HH:mm" Pacific, or an ISO time with offset'),
+        ordered_before: z.string().optional().describe('End, exclusive: "YYYY-MM-DD HH:mm" Pacific, or an ISO time with offset'),
+      }),
+      annotations: READ_ONLY,
+    },
+    tool('count_orders', async (a: { sku: string; ordered_from?: string; ordered_before?: string }) => json(await countOrders(a))),
   );
 
   server.registerTool(
